@@ -1,7 +1,5 @@
-# New engines wrap JSON templates in Data; CI 0.2.444 returns plain maps.
-fn template_value(value) {
-  return json_parse(str(value));
-}
+# Requires lmscript >= 0.2.501 (or lmscript-mono >= 2026-12-01).
+# Engines <= 0.2.444 are not supported. Consume each JSON Data block with .value().
   fn call(client, args) {
     result = system(concat([client, "--simulator"], args));
     assert(result.code == 0, "lmazure operation failed");
@@ -30,7 +28,7 @@ policy = _json_;
   ]
 }
 end _json_
-policy = template_value(policy);
+policy = policy.value();
 rotated_policy = _json_;
 {
   "accounts": {"devstoreaccount1": ${key}},
@@ -40,16 +38,16 @@ rotated_policy = _json_;
   ]
 }
 end _json_
-rotated_policy = template_value(rotated_policy);
+rotated_policy = rotated_policy.value();
 blob_path = expand("/${account}/${container}/payload.json", {account: account, container: container});
 auth_probe = _json_;
 {"method": "GET", "path": ${blob_path}}
 end _json_
-auth_probe = template_value(auth_probe);
+auth_probe = auth_probe.value();
 resources = _json_;
 {"container": ${container}, "queue": ${queue}, "blob": "payload.json"}
 end _json_
-resources = template_value(resources);
+resources = resources.value();
 blob = _json_;
 {
   "name": ${label},
@@ -58,11 +56,11 @@ blob = _json_;
   "metadata": {"note": "created by ${label} pipeline"}
 }
 end _json_
-blob = template_value(blob);
+blob = blob.value();
 message = _json_;
 {"body": ${label}, "count": ${count}, "tags": ${tags}, "blob": "${container}/payload.json"}
 end _json_
-message = template_value(message);
+message = message.value();
 if (ARGV[0] == "prepare") {
   write_json("auth.json", policy);
   write_json("blob.json", blob);
@@ -105,7 +103,7 @@ if (ARGV[0] == "prepare") {
   deletion = _json_;
   {"queue": ${queue}, "id": ${consumed.id}, "receipt": ${consumed.receipt}}
 end _json_
-deletion = template_value(deletion);
+deletion = deletion.value();
   call(client, ["queue-delete-message", deletion.queue, deletion.id, deletion.receipt]);
   empty = call(client, ["queue-peek", resources.queue]);
   assert(!has_key(empty, "message"));

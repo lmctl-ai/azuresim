@@ -202,4 +202,10 @@ with tempfile.TemporaryDirectory() as tmp:
     result = subprocess.run(command+['serve','--auth','enforce','--auth-config',str(file)], capture_output=True, text=True, timeout=30)
     assert result.returncode == 2 and 'test-token' not in result.stdout+result.stderr
     checks += 1
+with tempfile.TemporaryDirectory() as tmp:
+    file = Path(tmp)/'valid.json'; file.write_text(json.dumps(base_config), encoding='utf-8')
+    result = subprocess.run(command+['serve','--auth','open','--auth-config',str(file)], capture_output=True, text=True, timeout=30)
+    assert result.returncode == 2 and json.loads(result.stdout) == {'ok': False, 'error': 'Invalid auth configuration'}
+    assert KEY not in result.stdout+result.stderr and TOKEN not in result.stdout+result.stderr
+    checks += 1
 print(f'Auth: {helpers.checks + checks} HTTP/config checks passed (SharedKey, Bearer, policy allow/deny/default-deny, wildcards, redaction)')

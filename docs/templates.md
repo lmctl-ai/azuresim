@@ -20,8 +20,8 @@ LMSCRIPT_BIN="$HOME/lmctl-mono/bin/lmscript" \
 
 Use `.exe` suffixes for native Windows executables. The Python runner launches
 the JavaScript compiler with Node, avoiding platform-specific shell wrappers.
-Node 24 and Python 3.12 are used in CI. The local npm lock pins compiler 0.2.444
-and its integrity hash; installation does not change the global lmctl.
+Node 24 and Python 3.12 are used in CI. The exact compiler pin lives in `scripts/compiler/package.json`,
+with its integrity hash in the npm lockfile; installation does not change the global lmctl.
 
 The runner first checks the script without effects, then runs its `prepare`
 phase in a temporary directory. The exact generated `auth.json` is passed to
@@ -71,8 +71,9 @@ The suite now performs **20 SDK calls and 7 direct HTTP checks** per engine:
   required `${opaque}` hostile-data marker. Removing that marker would contradict
   the byte-preservation fixture.
 
-Newer local engines wrap `_json_` results in `Data`; `template_value()` unwraps
-those through `json_parse(str(value))` while accepting the plain maps from CI's pinned 0.2.444.
+Template examples require lmscript >= 0.2.501 (or lmscript-mono >= 2026-12-01).
+Every consumed `_json_` block is immediately followed by `name = name.value();`.
+The former serialization shim is retired; engines <= 0.2.444 are unsupported.
 The test runs locally under both mono and the global engine without modifying
 that installation. UTF-8 file reads remain explicit for Windows. The SDK may
 create an empty destination file before a denied download; the example asserts

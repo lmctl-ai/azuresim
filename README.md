@@ -142,3 +142,7 @@ MIT; see LICENSE, FLOCI-AZ-LICENSE, and THIRD_PARTY_NOTICES.md.
 payloads and auth policy, plus `expand()` for resource paths. Run
 `scripts/test-templates.py` with the built simulator and pinned lmazure client;
 all five native CI jobs exercise open and SharedKey enforcement modes.
+
+Template examples require lmscript >= 0.2.501 (or lmscript-mono >= 2026-12-01).
+Engines <= 0.2.444 are not supported. The exact CI compiler pin is maintained in
+`scripts/compiler/package.json`, with integrity recorded in its npm lockfile.

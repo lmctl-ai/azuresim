@@ -70,8 +70,10 @@ checks and 18 real lmazure SDK checks against the published Linux ARM64 binaries
 
 ## Wave 13 review
 
-- Current mono/global `_json_` values may be opaque `Data`, while the pinned
-  0.2.444 compiler yields maps. Normalize using `json_parse(str(value))` at the template boundary, keeping CI's compiler unchanged.
+- Wave 14 supersedes the Wave 13 compatibility shim: require lmscript >=
+  0.2.501 (or mono >= 2026-12-01), and call `.value()` immediately after every
+  consumed `_json_` block. The exact verified CI version belongs in
+  scripts/compiler/package.json and its generated lockfile.
 - Compare complete wire payloads and persisted bytes, not only selected fields.
   Literal `${opaque}` is deliberate hostile content; reject other `${` remnants.
 - Rotate the actual templated policy file and restart against the same data

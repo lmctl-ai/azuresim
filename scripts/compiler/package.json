@@ -1,5 +1,7 @@
 {
   "name": "azuresim-template-tests",
   "private": true,
-  "dependencies": {"@lmctl-ai/lmctl": "0.2.444"}
+  "dependencies": {
+    "@lmctl-ai/lmctl": "0.2.501"
+  }
 }

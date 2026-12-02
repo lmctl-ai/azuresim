@@ -67,3 +67,14 @@ checks and 18 real lmazure SDK checks against the published Linux ARM64 binaries
   Node for Windows portability; never promote the operator's global lmctl.
 - Escape dynamic values inside owned Java response text blocks. Preserve XML
   and JSON error semantics, and keep upstream protocol builders untouched.
+
+## Wave 13 review
+
+- Current mono/global `_json_` values may be opaque `Data`, while the pinned
+  0.2.444 compiler yields maps. Normalize using `json_parse(str(value))` at the template boundary, keeping CI's compiler unchanged.
+- Compare complete wire payloads and persisted bytes, not only selected fields.
+  Literal `${opaque}` is deliberate hostile content; reject other `${` remnants.
+- Rotate the actual templated policy file and restart against the same data
+  directory. Confirm allow -> deny -> allow for the same stored blob.
+- Azure SDK download may create an empty local file before a 403; assert no
+  downloaded content instead of assuming the file cannot exist.

@@ -1,3 +1,7 @@
+# New engines wrap JSON templates in Data; CI 0.2.444 returns plain maps.
+fn template_value(value) {
+  return json_parse(str(value));
+}
   fn call(client, args) {
     result = system(concat([client, "--simulator"], args));
     assert(result.code == 0, "lmazure operation failed");
@@ -26,9 +30,26 @@ policy = _json_;
   ]
 }
 end _json_
+policy = template_value(policy);
+rotated_policy = _json_;
+{
+  "accounts": {"devstoreaccount1": ${key}},
+  "Statement": [
+    {"Effect": "Allow", "Action": "Microsoft.Storage/*", "ResourceGlob": [${blob_scope}, ${queue_scope}]},
+    {"Effect": "Deny", "Action": "*/read", "ResourceGlob": ${blob_scope}}
+  ]
+}
+end _json_
+rotated_policy = template_value(rotated_policy);
+blob_path = expand("/${account}/${container}/payload.json", {account: account, container: container});
+auth_probe = _json_;
+{"method": "GET", "path": ${blob_path}}
+end _json_
+auth_probe = template_value(auth_probe);
 resources = _json_;
 {"container": ${container}, "queue": ${queue}, "blob": "payload.json"}
 end _json_
+resources = template_value(resources);
 blob = _json_;
 {
   "name": ${label},
@@ -37,18 +58,32 @@ blob = _json_;
   "metadata": {"note": "created by ${label} pipeline"}
 }
 end _json_
+blob = template_value(blob);
 message = _json_;
 {"body": ${label}, "count": ${count}, "tags": ${tags}, "blob": "${container}/payload.json"}
 end _json_
+message = template_value(message);
 if (ARGV[0] == "prepare") {
   write_json("auth.json", policy);
   write_json("blob.json", blob);
   write_json("message.json", message);
+  write_json("auth-probe.json", auth_probe);
+} else if (ARGV[0] == "rotate") {
+  write_json("auth.json", rotated_policy);
+} else if (ARGV[0] == "rotated") {
+  denied = system([env("LMAZURE_TEMPLATE_CLIENT"), "--simulator", "blob-get", container, resources.blob, "denied.json"]);
+  assert(denied.code == 3);
+  rejection = json_parse(denied.stdout);
+  assert(rejection.ok == false);
+  assert(rejection.status == 403);
+  assert(rejection.error == "AuthorizationPermissionMismatch");
+  if (file_exists("denied.json")) { assert(read_file("denied.json") == ""); }
 } else {
   client = env("LMAZURE_TEMPLATE_CLIENT");
   call(client, ["container-create", resources.container]);
   call(client, ["blob-put", resources.container, resources.blob, "blob.json"]);
   call(client, ["blob-get", resources.container, resources.blob, "download.json"]);
+  assert(read_file("download.json") == read_file("blob.json"));
   downloaded = read_json("download.json");
   assert(downloaded.name == label);
   assert(downloaded.count == 3);
@@ -57,11 +92,23 @@ if (ARGV[0] == "prepare") {
   call(client, ["queue-create", resources.queue]);
   call(client, ["queue-send", resources.queue, json_stringify(message)]);
   peek = call(client, ["queue-peek", resources.queue]);
+  assert(peek.message == json_stringify(message));
   received = json_parse(peek.message);
   assert(received.body == label);
   assert(received.count == count);
   assert(received.tags[1] == "雪");
   assert(received.blob == container + "/payload.json");
+  consumed = call(client, ["queue-receive", resources.queue]);
+  assert(consumed.message == json_stringify(message));
+  assert(len(consumed.id) > 0 && len(consumed.receipt) > 0);
+  write_file("received-message.json", consumed.message);
+  deletion = _json_;
+  {"queue": ${queue}, "id": ${consumed.id}, "receipt": ${consumed.receipt}}
+end _json_
+deletion = template_value(deletion);
+  call(client, ["queue-delete-message", deletion.queue, deletion.id, deletion.receipt]);
+  empty = call(client, ["queue-peek", resources.queue]);
+  assert(!has_key(empty, "message"));
   if (ARGV[0] == "enforce") {
     denied = system([client, "--simulator", "container-delete", resources.container]);
     assert(denied.code == 3);

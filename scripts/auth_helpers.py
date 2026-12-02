@@ -30,7 +30,7 @@ opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 checks = 0
 
 @contextmanager
-def server(config, mode='enforce', config_path=None):
+def server(config, mode='enforce', config_path=None, data_dir=None):
     with tempfile.TemporaryDirectory(prefix='azuresim-auth-') as tmp:
         root = Path(tmp)
         file = Path(config_path).resolve() if config_path else root / 'auth.json'
@@ -43,7 +43,9 @@ def server(config, mode='enforce', config_path=None):
             env = {k:v for k,v in os.environ.items() if not k.startswith('AZURESIM_AUTH')}
             env['AZURESIM_AUTH'] = mode
             if mode == 'enforce': env['AZURESIM_AUTH_CONFIG'] = str(file)
-            process = subprocess.Popen(command + ['serve', '--port', str(port)], cwd=root, env=env, stdout=log, stderr=log)
+            arguments = ['serve', '--port', str(port)]
+            if data_dir is not None: arguments += ['--data-dir', str(Path(data_dir).resolve())]
+            process = subprocess.Popen(command + arguments, cwd=root, env=env, stdout=log, stderr=log)
             base = f'http://127.0.0.1:{port}'
             try:
                 end = time.monotonic() + 90

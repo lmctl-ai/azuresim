@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """LMScript templates -> pinned native lmazure SDK -> real azuresim, no mocks."""
-from auth_helpers import server, request, KEY, ACCOUNT
+from auth_helpers import server, request, signed, KEY, ACCOUNT
+import base64
 import json
 import os
 from pathlib import Path
@@ -38,18 +39,48 @@ with tempfile.TemporaryDirectory(prefix='azuresim-templates-') as tmp:
     payload = json.loads((root/'blob.json').read_text(encoding='utf-8'))
     assert payload['count'] == 3 and payload['tags'] == ['template', '雪']
     assert '${opaque}' in payload['name'], 'inserted text was rescanned'
+    # Only the deliberate hostile marker may survive; no template variables may.
+    for name in ['auth.json', 'blob.json', 'message.json', 'auth-probe.json']:
+        rendered = (root/name).read_text(encoding='utf-8')
+        assert '${' not in rendered.replace('${opaque}', ''), name
+    probe = json.loads((root/'auth-probe.json').read_text(encoding='utf-8'))
     for mode in ['open', 'enforce']:
-        with server(None, mode, config_path=root/'auth.json') as base:
+        with server(None, mode, config_path=root/'auth.json', data_dir=root/mode) as base:
             env['LMAZURE_SIM_ENDPOINT'] = base
             if mode == 'enforce': env['LMAZURE_SIM_KEY'] = KEY
             else: env.pop('LMAZURE_SIM_KEY', None)
             print(execute(root, mode).stdout.strip())
             auth = 'key' if mode == 'enforce' else None
             body = request(base, 'GET', '/'+ACCOUNT+'/template-container/payload.json', auth=auth)
-            assert json.loads(body) == payload
+            assert body == (root/'blob.json').read_bytes()
+            assert (root/'download.json').read_bytes() == body
+            # JSON is serialized compactly by LMScript for the queue wire body.
+            expected_message = json.dumps(json.loads((root/'message.json').read_text(encoding='utf-8')),
+                                          ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+            assert (root/'received-message.json').read_bytes() == expected_message
             if mode == 'enforce':
+                headers = signed(probe['method'], probe['path'], None, {})
+                prefix, signature = headers['authorization'].rsplit(':', 1)
+                damaged = bytearray(base64.b64decode(signature)); damaged[0] ^= 1
+                headers['authorization'] = prefix + ':' + base64.b64encode(damaged).decode('ascii')
+                request(base, probe['method'], probe['path'], auth=None, headers=headers,
+                        status=403, error='AuthenticationFailed')
                 request(base, 'DELETE', '/'+ACCOUNT+'/template-container?restype=container',
                         auth='key', status=403, error='AuthorizationPermissionMismatch')
                 request(base, 'GET', '/'+ACCOUNT+'/template-container/payload.json',
                         auth=None, status=403, error='AuthenticationFailed')
-print('Templates: 13 SDK calls, 4 HTTP status/body checks; open + SharedKey/RBAC enforce passed')
+    original = (root/'auth.json').read_bytes()
+    execute(root, 'rotate')
+    assert (root/'auth.json').read_bytes() != original
+    assert '${' not in (root/'auth.json').read_text(encoding='utf-8')
+    with server(None, 'enforce', config_path=root/'auth.json', data_dir=root/'enforce') as base:
+        env['LMAZURE_SIM_ENDPOINT'] = base
+        execute(root, 'rotated')
+        request(base, probe['method'], probe['path'], auth='key',
+                status=403, error='AuthorizationPermissionMismatch')
+    # Restore policy and restart the same store: prove data survived and reads recover.
+    execute(root, 'prepare')
+    with server(None, 'enforce', config_path=root/'auth.json', data_dir=root/'enforce') as base:
+        restored = request(base, probe['method'], probe['path'], auth='key')
+        assert restored == (root/'blob.json').read_bytes()
+print('Templates: 20 SDK calls, 7 HTTP checks; open/enforce, tampered signature, rotation, queue consume/delete passed')

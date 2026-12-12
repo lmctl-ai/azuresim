@@ -4,6 +4,13 @@ azuresim is a local Azure emulator shipped as one native executable. It is an ov
 
 Start at `durable-memory/index.md` for design notes, status and next steps.
 
+## Relationships
+
+```repo-map
+repo: lmctl-ai/azuresim
+tests: lmctl-ai/lmazure   # CI runs scripts/test-lmazure.py
+```
+
 ## Rules for agents
 
 - Do not edit pinned upstream code in place. Changes live in the overlay under `src/` and are tracked by `overlay.lock.json`; keep the `*.lock.json` files consistent with what you change.
